@@ -1,0 +1,25 @@
+{
+  "name": "rabbitmq-guide",
+  "version": "1.0.0",
+  "description": "- RabbitMQ is an open-source message broker that helps different software applications communicate by sending and receiving messages",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nilesh1731/RabbitMq-Guide.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/nilesh1731/RabbitMq-Guide/issues"
+  },
+  "homepage": "https://github.com/nilesh1731/RabbitMq-Guide#readme",
+  "dependencies": {
+    "amqplib": "^0.10.8",
+    "node-fetch": "^3.3.2"
+  }
+}
