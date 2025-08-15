@@ -213,7 +213,181 @@ async function receiveMail() {
 
 receiveMail();
 ```
+## 📌 Topic Exchange
 
+**Definition:**  
+A **Topic Exchange** routes messages to one or more queues based on *pattern matching* of the routing key using wildcards:  
+- `*` → matches exactly one word.  
+- `#` → matches zero or more words.
+
+**Example Use Case:**  
+- Send notifications to different services (e.g., Payment Service, Order Service) depending on the event type.
+
+---
+
+### 🔄 Flow of the Example
+
+1. **Producer**
+   - Connects to RabbitMQ.
+   - Declares a **topic exchange**: `notification_exchange`.
+   - Publishes messages with routing keys:
+     - `payment.processed`
+     - `order.processed`
+
+2. **Order Service Consumer**
+   - Declares queue: `order_notification_service`.
+   - Binds queue to exchange with routing key pattern: `order.*`
+     - Receives **all messages starting with `order.`**.
+
+3. **Payment Service Consumer**
+   - Declares queue: `payment_notification_service`.
+   - Binds queue to exchange with routing key pattern: `payment.*`
+     - Receives **all messages starting with `payment.`**.
+
+4. **Message Routing**
+   - `payment.processed` → Delivered only to **Payment Service**.
+   - `order.processed` → Delivered only to **Order Service**.
+
+---
+
+### 📝 Key Points
+- Topic exchange enables **selective message delivery**.
+- Routing keys + wildcards determine **which consumer gets the message**.
+- Useful for **event-driven architectures**.
+
+---
+
+![alt text](image-4.png)
+Producer code
+
+```javascript
+import amqp from "amqplib";
+
+// Topic Exchange for payment processed and order processed
+
+const sendMessage = async (routingKey, message) => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create a channel
+    const channel = await connection.createChannel();
+
+    // create the exchange
+    const exchange = "notification_exchange";
+    await channel.assertExchange(exchange, "topic", { durable: false });
+
+    // publish the message to the exchange with the routing key
+    channel.publish(exchange, routingKey, Buffer.from(JSON.stringify(message)));
+    console.log(
+      `Message sent to exchange ${exchange} with routing key ${routingKey} with message ${JSON.stringify(
+        message
+      )}`
+    );
+
+    setTimeout(() => {
+      channel.close();
+      connection.close();
+    });
+  } catch (error) {
+    console.log("Error while sending the message", error);
+  }
+};
+
+sendMessage("payment.processed", {
+  userId: 134,
+  amount: 1000,
+  message: "Payment processed successfully",
+});
+
+sendMessage("order.processed", {
+  userId: 135,
+  orderId: 567,
+  message: "Order processed successfully",
+});
+
+```
+### OrderService 
+
+```javascript
+import amqp from "amqplib";
+
+const receivedMessage = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+    // create the exchange
+    const exchange = "notification_exchange";
+    await channel.assertExchange(exchange, "topic", { durable: false });
+    // create the queue
+    const queue = "order_notification_service";
+    await channel.assertQueue(queue, { durable: false });
+
+    // bind the queue to the exchange with the routing key
+    await channel.bindQueue(queue, exchange, "order.*");
+    console.log("Waiting for the message");
+
+    channel.consume(queue, (message) => {
+      if (message) {
+        const order = JSON.parse(message.content.toString());
+        console.log("Received order:", order);
+        channel.ack(message); // acknowledge the message
+      }
+      {
+        noAck: false
+      }
+    });
+  } catch (error) {
+    console.error("Error while receiving order service notification", error);
+  }
+};
+
+receivedMessage()
+```
+
+### Payment Servie
+
+```javascript
+import amqp from "amqplib";
+
+const receivedMessage = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // create the exchange
+    const exchange = "notification_exchange";
+    await channel.assertExchange(exchange, "topic", { durable: false });
+
+    // create the queue
+    const queue = "payment_notification_service";
+    await channel.assertQueue(queue, { durable: false });
+
+    // bind the queue to the exchange with the routing key
+    await channel.bindQueue(queue, exchange, "payment.*");
+
+    // consume the message
+    await channel.consume(queue, (msg) => {
+      if (msg) {
+        const payment = JSON.parse(msg.content.toString());
+        console.log("Received payment:", payment);
+        channel.ack(msg);
+      }
+      {
+        noAck: true;
+      }
+    });
+  } catch (error) {
+    console.log("Error while receiving the payment message", error);
+  }
+};
+
+receivedMessage();
+
+```
 ---
 
 ## 🚀 Quick Setup
