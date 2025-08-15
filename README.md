@@ -1,8 +1,3 @@
-Here’s your RabbitMQ guide rewritten into a **professional, visually appealing, and GitHub-ready README** — organized with clear sections, code formatting, and useful styling elements.
-
----
-
-````markdown
 # 🐇 RabbitMQ Guide
 
 ## 📌 Introduction
@@ -391,40 +386,52 @@ receivedMessage();
 ---
 
 ## 🚀 Quick Setup
+---
 
-1. **Install RabbitMQ**
+## 🚀 Quick Setup with Docker
+
+1. **Install Docker**  
+   [Download & Install Docker](https://docs.docker.com/get-docker/)
+
+2. **Pull RabbitMQ (with Management Plugin)**
+   ```bash
+   docker pull rabbitmq:management
+
+
+3. **Run RabbitMQ Container**
 
    ```bash
-   sudo apt install rabbitmq-server
-   sudo systemctl enable rabbitmq-server
-   sudo systemctl start rabbitmq-server
+   docker run -d \
+     --name rabbitmq \
+     -p 5672:5672 \
+     -p 15672:15672 \
+     rabbitmq:management
    ```
 
-2. **Install Dependencies**
+   * **5672** → Port for RabbitMQ messaging.
+   * **15672** → Port for RabbitMQ Management UI.
+   * Access Management UI at: [http://localhost:15672](http://localhost:15672)
+     (Default username: `guest`, password: `guest`)
+
+4. **Install Dependencies**
 
    ```bash
    npm install amqplib
    ```
 
-3. **Run Producer**
+5. **Run Producer**
 
    ```bash
    node producer.js
    ```
 
-4. **Run Consumer**
+6. **Run Consumer**
 
    ```bash
    node consumer.js
    ```
 
----
-
-## 📝 License
-
-This guide is licensed under the MIT License.
-
----
+```
 
 ```
 
