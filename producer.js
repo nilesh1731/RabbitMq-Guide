@@ -1,68 +1,61 @@
 import amqp from "amqplib";
 
-const sendNotification = async (headers, message) => {
+const sendMessage = async () => {
   try {
     // create the connection
-    const connection = await amqp.connect("amqp://localhost:5672");
+    const connection = await amqp.connect("amqp://localhost");
     // create the channel
     const channel = await connection.createChannel();
-    // Exchange details
-    const exchangeName = "header_exchange";
-    const exchangeType = "headers";
-    // create the exchange
-    await channel.assertExchange(exchangeName, exchangeType, {
+
+    // exchane information
+    const exchangeName = "priority_exchange";
+    const queue = "priority_queue";
+    const routingKey = "priority_routing_key";
+
+    //create the exchange
+    await channel.assertExchange(exchangeName, "direct", { durable: false });
+
+    // create the queue
+    await channel.assertQueue(queue, {
       durable: false,
+      arguments: {
+        "x-max-priority": 10,
+      },
     });
 
-    // publish the message
-    channel.publish(exchangeName, "", Buffer.from(message), {
-      persistent: true,
-      headers,
+    // connect the queue with the exchange
+    await channel.bindQueue(queue, exchangeName, routingKey);
+
+    const data = [
+      {
+        msg: "Hello world : 1",
+        priority: 1,
+      },
+      {
+        msg: "Hello world : 2",
+        priority: 1,
+      },
+      {
+        msg: "Hello world : 3",
+        priority: 2,
+      },
+    ];
+
+    data.map((msg) => {
+      channel.publish(exchangeName, routingKey, Buffer.from(msg.msg), {
+        priority: msg.priority,
+      });
     });
+    console.log("Messages sent successfully");
 
-    console.log("Notification sent successfully");
-
+    // close the connection
     setTimeout(() => {
       channel.close();
       connection.close();
     }, 500);
   } catch (error) {
-    console.log("Error while sending the Notification", error);
+    console.error("Error while sending message :", error);
   }
 };
 
-sendNotification(
-  {
-    "x-match": "all",
-    "notification_type": "new_video",
-    "content-type": "video",
-  },
-  "New video uploaded successfully"
-);
-
-sendNotification(
-  {
-    "x-match": "all",
-    notification_type: "live_stream",
-    "content-type": "gaming",
-  },
-  "Live stream started successfully"
-);
-
-sendNotification(
-  {
-    "x-match": "any",
-    "notification-type": "comment",
-    "content-type": "text",
-  },
-  "New comment added successfully"
-);
-
-sendNotification(
-  {
-    "x-match": "like",
-    notification_type: "like",
-    "content-type": "text",
-  },
-  "New like added successfully"
-);
+sendMessage();

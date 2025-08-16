@@ -849,6 +849,181 @@ const consumeCommentLikeNotification = async () => {
 
 consumeCommentLikeNotification();
 ```
+Perfect 👌 Let’s make **README-style notes** for your **Priority Queue** example, consistent with the earlier exchange explanations.
+
+Here’s a polished version:
+
+---
+
+# 🥇 Priority Queue in RabbitMQ
+
+### 📌 What is a Priority Queue?
+- A **Priority Queue** allows messages to be delivered **based on priority levels** rather than just FIFO order.  
+- Messages with higher priority values are consumed **first**, regardless of when they were sent.  
+- Useful when some tasks are **more critical** than others (e.g., urgent notifications vs. regular updates).
+
+---
+
+## 🔄 Flow of the Example
+
+### 1️⃣ Producer (`sendMessage.js`)
+- Creates a **direct exchange**: `priority_exchange`.
+- Declares a **queue**: `priority_queue` with argument:
+  ```json
+  { "x-max-priority": 10 }
+````
+
+→ allows priority levels from **0 to 10**.
+
+* Binds the queue to the exchange with `priority_routing_key`.
+* Publishes 3 messages with different priorities:
+
+  * `"Hello world : 1"` → priority 1
+  * `"Hello world : 2"` → priority 1
+  * `"Hello world : 3"` → priority 2
+
+✅ Messages are still sent in order, but RabbitMQ **delivers higher priority messages first**.
+
+---
+
+### 2️⃣ Consumer (`consumeMessage.js`)
+
+* Connects to RabbitMQ.
+* Declares the same exchange and queue with `x-max-priority`.
+* Consumes messages from the queue.
+* Output order will respect **priority**, e.g.:
+
+```
+Message received: Hello world : 3   // priority 2
+Message received: Hello world : 1   // priority 1
+Message received: Hello world : 2   // priority 1
+```
+
+---
+
+## 📝 Key Points
+
+* **`x-max-priority`** must be set on the queue to enable priorities.
+* Higher number = higher priority.
+* If two messages have the same priority → FIFO order is maintained.
+* Too high `x-max-priority` may consume extra memory → set wisely based on use case.
+
+---
+
+## 💡 Example Use Cases
+
+* Handling **urgent alerts** before regular logs.
+* Serving **premium users' tasks** before free users'.
+* Processing **time-sensitive jobs** like fraud detection, before batch jobs.
+
+---
+ ## producer code 
+
+ ```javascript
+import amqp from "amqplib";
+
+const sendMessage = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // exchane information
+    const exchangeName = "priority_exchange";
+    const queue = "priority_queue";
+    const routingKey = "priority_routing_key";
+
+    //create the exchange
+    await channel.assertExchange(exchangeName, "direct", { durable: false });
+
+    // create the queue
+    await channel.assertQueue(queue, {
+      durable: false,
+      arguments: {
+        "x-max-priority": 10,
+      },
+    });
+
+    // connect the queue with the exchange
+    await channel.bindQueue(queue, exchangeName, routingKey);
+
+    const data = [
+      {
+        msg: "Hello world : 1",
+        priority: 1,
+      },
+      {
+        msg: "Hello world : 2",
+        priority: 1,
+      },
+      {
+        msg: "Hello world : 3",
+        priority: 2,
+      },
+    ];
+
+    data.map((msg) => {
+      channel.publish(exchangeName, routingKey, Buffer.from(msg.msg), {
+        priority: msg.priority,
+      });
+    });
+    console.log("Messages sent successfully");
+
+    // close the connection
+    setTimeout(() => {
+      channel.close();
+      connection.close();
+    }, 500);
+  } catch (error) {
+    console.error("Error while sending message :", error);
+  }
+};
+
+sendMessage();
+
+ ```
+
+ ## consumer code 
+
+ ```javascript
+ import amqp from "amqplib";
+
+const consumeMessage = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost");
+    // create the channel
+    const channel = await connection.createChannel();
+    // create the exchange
+    const exchangeName = "priority_exchange";
+    const queue = "priority_queue";
+    const routingKey = "priority_routing_key";
+
+    await channel.assertExchange(exchangeName, "direct", { durable: false });
+
+    // create the queue
+    await channel.assertQueue(queue, {
+      durable: false,
+      arguments: { "x-max-priority": 10 },
+    });
+
+    await channel.bindQueue(queue, exchangeName, routingKey);
+
+    await channel.consume(queue, (msg) => {
+      if (msg) {
+        console.log("Message received: ", msg.content.toString());
+        channel.ack(msg);
+      }
+    });
+  } catch (error) {
+    console.log("Error while consuming the message ", error);
+  }
+};
+
+consumeMessage();
+
+```
 
 ---
 
