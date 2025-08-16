@@ -9,24 +9,25 @@ It acts as a middleman to ensure **reliable, decoupled, and scalable** message d
 
 ## 📚 RabbitMQ Terminology (Jargon)
 
-| Term       | Description |
-|------------|-------------|
-| **Producer** | Entity that creates and sends the message. |
-| **Queue**    | Stores messages until they are consumed (like a post office). |
-| **Consumer** | Entity that receives and processes the message. |
+| Term         | Description                                                        |
+| ------------ | ------------------------------------------------------------------ |
+| **Producer** | Entity that creates and sends the message.                         |
+| **Queue**    | Stores messages until they are consumed (like a post office).      |
+| **Consumer** | Entity that receives and processes the message.                    |
 | **Exchange** | Routes messages to queues based on rules (routing keys, bindings). |
 
-💡 **Note:**  
-- Many producers can send messages to the same queue.  
+💡 **Note:**
+
+- Many producers can send messages to the same queue.
 - Many consumers can receive messages from the same queue.
 
 ---
 
 ## 🔄 Types of Exchanges
 
-1. **Direct** → Routes messages with a specific routing key to matching queues.  
-2. **Topic** → Routes messages based on wildcard patterns in routing keys.  
-3. **Fanout** → Broadcasts messages to all queues bound to the exchange.  
+1. **Direct** → Routes messages with a specific routing key to matching queues.
+2. **Topic** → Routes messages based on wildcard patterns in routing keys.
+3. **Fanout** → Broadcasts messages to all queues bound to the exchange.
 4. **Headers** → Routes messages based on header values instead of routing keys.
 
 ---
@@ -36,6 +37,7 @@ It acts as a middleman to ensure **reliable, decoupled, and scalable** message d
 ![Single Producer Consumer](image.png)
 
 ### **Producer Code**
+
 ```javascript
 import amqp from "amqplib";
 
@@ -72,7 +74,7 @@ async function sendMail() {
 }
 
 sendMail();
-````
+```
 
 ### **Consumer Code**
 
@@ -135,8 +137,16 @@ async function sendMail() {
     const routingKeySubscribed = "subscribed";
     const routingKeyUnsubscribed = "unsubscribed";
 
-    await channel.bindQueue(subscribedQueue, mail_exchange, routingKeySubscribed);
-    await channel.bindQueue(unsubscribedQueue, mail_exchange, routingKeyUnsubscribed);
+    await channel.bindQueue(
+      subscribedQueue,
+      mail_exchange,
+      routingKeySubscribed
+    );
+    await channel.bindQueue(
+      unsubscribedQueue,
+      mail_exchange,
+      routingKeyUnsubscribed
+    );
 
     const subscribedMessage = {
       to: "subscribed@example.com",
@@ -150,8 +160,16 @@ async function sendMail() {
       body: "We are sorry to see you go. Please subscribe again for updates.",
     };
 
-    channel.publish(mail_exchange, routingKeySubscribed, Buffer.from(JSON.stringify(subscribedMessage)));
-    channel.publish(mail_exchange, routingKeyUnsubscribed, Buffer.from(JSON.stringify(unsubscribedMessage)));
+    channel.publish(
+      mail_exchange,
+      routingKeySubscribed,
+      Buffer.from(JSON.stringify(subscribedMessage))
+    );
+    channel.publish(
+      mail_exchange,
+      routingKeyUnsubscribed,
+      Buffer.from(JSON.stringify(unsubscribedMessage))
+    );
 
     setTimeout(() => {
       channel.close();
@@ -208,14 +226,17 @@ async function receiveMail() {
 
 receiveMail();
 ```
+
 ## 📌 Topic Exchange
 
 **Definition:**  
-A **Topic Exchange** routes messages to one or more queues based on *pattern matching* of the routing key using wildcards:  
-- `*` → matches exactly one word.  
+A **Topic Exchange** routes messages to one or more queues based on _pattern matching_ of the routing key using wildcards:
+
+- `*` → matches exactly one word.
 - `#` → matches zero or more words.
 
-**Example Use Case:**  
+**Example Use Case:**
+
 - Send notifications to different services (e.g., Payment Service, Order Service) depending on the event type.
 
 ---
@@ -223,6 +244,7 @@ A **Topic Exchange** routes messages to one or more queues based on *pattern mat
 ### 🔄 Flow of the Example
 
 1. **Producer**
+
    - Connects to RabbitMQ.
    - Declares a **topic exchange**: `notification_exchange`.
    - Publishes messages with routing keys:
@@ -230,11 +252,13 @@ A **Topic Exchange** routes messages to one or more queues based on *pattern mat
      - `order.processed`
 
 2. **Order Service Consumer**
+
    - Declares queue: `order_notification_service`.
    - Binds queue to exchange with routing key pattern: `order.*`
      - Receives **all messages starting with `order.`**.
 
 3. **Payment Service Consumer**
+
    - Declares queue: `payment_notification_service`.
    - Binds queue to exchange with routing key pattern: `payment.*`
      - Receives **all messages starting with `payment.`**.
@@ -246,6 +270,7 @@ A **Topic Exchange** routes messages to one or more queues based on *pattern mat
 ---
 
 ### 📝 Key Points
+
 - Topic exchange enables **selective message delivery**.
 - Routing keys + wildcards determine **which consumer gets the message**.
 - Useful for **event-driven architectures**.
@@ -299,9 +324,9 @@ sendMessage("order.processed", {
   orderId: 567,
   message: "Order processed successfully",
 });
-
 ```
-### OrderService 
+
+### OrderService
 
 ```javascript
 import amqp from "amqplib";
@@ -330,7 +355,7 @@ const receivedMessage = async () => {
         channel.ack(message); // acknowledge the message
       }
       {
-        noAck: false
+        noAck: false;
       }
     });
   } catch (error) {
@@ -338,7 +363,7 @@ const receivedMessage = async () => {
   }
 };
 
-receivedMessage()
+receivedMessage();
 ```
 
 ### Payment Servie
@@ -381,8 +406,8 @@ const receivedMessage = async () => {
 };
 
 receivedMessage();
-
 ```
+
 ## 📢 Fanout Exchange
 
 **Definition:**  
@@ -394,12 +419,14 @@ This is useful when you want to deliver the same message to **multiple consumers
 ### 🔄 Flow of the Example
 
 1. **Producer (`announceNewProduct`)**
+
    - Connects to RabbitMQ.
    - Declares a **fanout exchange**: `new_product_launch`.
    - Publishes a product launch message to the exchange.
    - Message is sent to **all bound queues**.
 
 2. **Push Notification Consumer**
+
    - Declares an **anonymous queue** (auto-generated, exclusive).
    - Binds to `new_product_launch` exchange.
    - Receives all new product launch messages as **push notifications**.
@@ -412,23 +439,25 @@ This is useful when you want to deliver the same message to **multiple consumers
 ---
 
 ### 📝 Key Points
-- **No routing key filtering** → every consumer gets the message.  
-- **Great for broadcast events** (e.g., new product launch, live updates).  
-- Each consumer creates its own queue and binds to the same fanout exchange.  
+
+- **No routing key filtering** → every consumer gets the message.
+- **Great for broadcast events** (e.g., new product launch, live updates).
+- Each consumer creates its own queue and binds to the same fanout exchange.
 - Message gets **duplicated** across all queues.
 
 ---
 
 ### Example Scenario
 
-- Producer: `"Happy to share our new product launch!"`  
-- Push Notification Service → gets the message.  
-- SMS Notification Service → gets the message.  
+- Producer: `"Happy to share our new product launch!"`
+- Push Notification Service → gets the message.
+- SMS Notification Service → gets the message.
 - Both consumers process the **same broadcasted event**.
 
 ---
 
 ![alt text](image-5.png)
+
 # producer code
 
 ```javascript
@@ -466,7 +495,9 @@ announceNewProduct(
   "Happy to share our new product launch! Please check it out."
 );
 ```
+
 ### pushNotification code
+
 ```javascript
 import amqp from "amqplib";
 
@@ -505,8 +536,8 @@ const pushNotification = async () => {
 };
 
 pushNotification();
-
 ```
+
 ## sms notification
 
 ```javascript
@@ -547,11 +578,282 @@ const smsNotification = async () => {
 };
 
 smsNotification();
-
 ```
+
+## 📰 Headers Exchange
+
+**Definition:**  
+A **Headers Exchange** routes messages based on **message headers** instead of routing keys.  
+- Headers are key–value pairs attached to the message.  
+- Matching can be configured with:
+  - `"x-match": "all"` → message must match **all headers**.
+  - `"x-match": "any"` → message must match **at least one header**.
+
+---
+
+### 🔄 Flow of the Example
+
+1. **Producer (`sendNotification`)**
+   - Connects to RabbitMQ.
+   - Declares a **headers exchange**: `header_exchange`.
+   - Publishes notifications with different headers:
+     - `notification_type: new_video`, `content-type: video`.
+     - `notification_type: live_stream`, `content-type: gaming`.
+     - `notification-type: comment`, `content-type: text` (x-match any).
+     - `notification_type: like`, `content-type: text`.
+
+2. **New Video Notification Consumer**
+   - Declares a queue.
+   - Binds with headers: `{ "x-match": "all", notification_type: "new_video", content-type: "video" }`.
+   - Receives only **new video notifications**.
+
+3. **Live Stream Notification Consumer**
+   - Declares a queue.
+   - Binds with headers: `{ "x-match": "all", notification_type: "live_stream", content-type: "gaming" }`.
+   - Receives only **live stream notifications**.
+
+4. **Comment/Like Notification Consumer**
+   - Declares a queue.
+   - Binds with headers: `{ "x-match": "any", notification-type: "comment", content-type: "text" }`.
+   - Receives messages that match **either** comment OR text.
+
+---
+
+### 📝 Key Points
+- Headers exchange ignores **routing keys**, it only looks at **headers metadata**.  
+- `"x-match"` lets you control **strict vs loose matching**.  
+- Best used when you want **flexible filtering** beyond string routing keys.  
+
+---
+
+### Example Scenario
+
+- Producer: `"New video uploaded successfully"` → Delivered only to **New Video Consumer**.  
+- Producer: `"Live stream started successfully"` → Delivered only to **Live Stream Consumer**.  
+- Producer: `"New comment added successfully"` → Delivered to **CommentLike Consumer** (because it matches on `comment` or `text`).  
+
+---
+
+![alt text](image-6.png)
+
+## Prducer code
+
+```javascript
+import amqp from "amqplib";
+
+const sendNotification = async (headers, message) => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+    // Exchange details
+    const exchangeName = "header_exchange";
+    const exchangeType = "headers";
+    // create the exchange
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+
+    // publish the message
+    channel.publish(exchangeName, "", Buffer.from(message), {
+      persistent: true,
+      headers,
+    });
+
+    console.log("Notification sent successfully");
+
+    setTimeout(() => {
+      channel.close();
+      connection.close();
+    }, 500);
+  } catch (error) {
+    console.log("Error while sending the Notification", error);
+  }
+};
+
+sendNotification(
+  {
+    "x-match": "all",
+    notification_type: "new_video",
+    "content-type": "video",
+  },
+  "New video uploaded successfully"
+);
+
+sendNotification(
+  {
+    "x-match": "all",
+    notification_type: "live_stream",
+    "content-type": "gaming",
+  },
+  "Live stream started successfully"
+);
+
+sendNotification(
+  {
+    "x-match": "any",
+    "notification-type": "comment",
+    "content-type": "text",
+  },
+  "New comment added successfully"
+);
+
+sendNotification(
+  {
+    "x-match": "like",
+    notification_type: "like",
+    "content-type": "text",
+  },
+  "New like added successfully"
+);
+```
+
+## new video notification
+
+```javascript
+import amqp from "amqplib";
+
+export const consumeNewVideoNotification = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // exchange information
+    const exchangeName = "header_exchange";
+    const exchangeType = "headers";
+
+    // create the exchange
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+
+    // queue creation
+    const q = await channel.assertQueue("", { exclusive: true });
+    console.log("waiting for the new video nofication");
+
+    await channel.bindQueue(q.queue, exchangeName, "", {
+      "x-match": "all",
+      notification_type: "new_video",
+      "content-type": "video",
+    });
+
+    // consume the message
+    channel.consume(q.queue, (msg) => {
+      if (msg) {
+        console.log("Received new video notification:", msg.content.toString());
+        channel.ack(msg);
+      }
+    });
+  } catch (error) {
+    console.log("Error while consuming new video notification", error);
+  }
+};
+
+consumeNewVideoNotification();
+```
+
+## Live stream notification
+
+```javascript
+import amqp from "amqplib";
+
+const consumeliveStreamNofication = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // exchange information
+    const exchangeName = "header_exchange";
+    const exchangeType = "headers";
+
+    // create the exchange
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+    // create the temp queue
+    const q = await channel.assertQueue("", { exclusive: true });
+
+    // bind the queue with exchange
+    await channel.bindQueue(q.queue, exchangeName, "", {
+      "x-match": "all",
+      notification_type: "live_stream",
+      "content-type": "gaming",
+    });
+    console.log("Waiting for live stream notifications");
+    // consume the messages
+    channel.consume(q.queue, (msg) => {
+      if (msg) {
+        console.log(
+          "Received live stream notification:",
+          msg.content.toString()
+        );
+        channel.ack(msg);
+      }
+    });
+  } catch (error) {
+    console.log("Error while consumeing live stream Notification");
+  }
+};
+
+consumeliveStreamNofication();
+```
+
+## commentLike notification
+
+```javascript
+import amqp from "amqplib";
+
+const consumeCommentLikeNotification = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+    // exchange information
+    const exchangeName = "header_exchange";
+    const exchangeType = "headers";
+
+    // create the exchange
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+    // create the temp queue
+    const q = await channel.assertQueue("", { exclusive: true });
+
+    // bind this queue with the exchange
+    await channel.bindQueue(q.queue, exchangeName, "", {
+      "x-match": "any",
+      "notification-type": "comment",
+      "content-type": "text",
+    });
+    console.log("Waiting for comment like notifications");
+    // consume the channel
+    channel.consume(q.queue, (msg) => {
+      if (msg) {
+        console.log(
+          "Received comment like notification:",
+          msg.content.toString()
+        );
+        channel.ack(msg);
+      }
+    });
+  } catch (error) {
+    console.log("Error while consuming comment like notification", error);
+  }
+};
+
+consumeCommentLikeNotification();
+```
+
 ---
 
 ## 🚀 Quick Setup
+
 ---
 
 ## 🚀 Quick Setup with Docker
@@ -560,23 +862,21 @@ smsNotification();
    [Download & Install Docker](https://docs.docker.com/get-docker/)
 
 2. **Pull RabbitMQ (with Management Plugin)**
+
    ```bash
    docker pull rabbitmq:management
 
+   ```
 
 3. **Run RabbitMQ Container**
 
    ```bash
-   docker run -d \
-     --name rabbitmq \
-     -p 5672:5672 \
-     -p 15672:15672 \
-     rabbitmq:management
+   docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:management
    ```
 
-   * **5672** → Port for RabbitMQ messaging.
-   * **15672** → Port for RabbitMQ Management UI.
-   * Access Management UI at: [http://localhost:15672](http://localhost:15672)
+   - **5672** → Port for RabbitMQ messaging.
+   - **15672** → Port for RabbitMQ Management UI.
+   - Access Management UI at: [http://localhost:15672](http://localhost:15672)
      (Default username: `guest`, password: `guest`)
 
 4. **Install Dependencies**
@@ -600,5 +900,3 @@ smsNotification();
 ```
 
 ```
-
-
