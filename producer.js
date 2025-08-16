@@ -1,43 +1,33 @@
 import amqp from "amqplib";
 
-// Topic Exchange for payment processed and order processed
-
-const sendMessage = async (routingKey, message) => {
+export const announceNewProduct = async (product) => {
   try {
     // create the connection
     const connection = await amqp.connect("amqp://localhost:5672");
-    // create a channel
+    // create the channel
     const channel = await connection.createChannel();
 
-    // create the exchange
-    const exchange = "notification_exchange";
-    await channel.assertExchange(exchange, "topic", { durable: false });
+    // exchange information
+    const exchangeName = "new_product_launch";
+    const exchangeType = "fanout";
 
-    // publish the message to the exchange with the routing key
-    channel.publish(exchange, routingKey, Buffer.from(JSON.stringify(message)));
-    console.log(
-      `Message sent to exchange ${exchange} with routing key ${routingKey} with message ${JSON.stringify(
-        message
-      )}`
-    );
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+
+    // publish the message
+    channel.publish(exchangeName, "", Buffer.from(JSON.stringify(product)));
+    console.log("Sent message", product);
 
     setTimeout(() => {
       channel.close();
       connection.close();
-    });
+    }, 500);
   } catch (error) {
-    console.log("Error while sending the message", error);
+    console.log("Error while announcement", error);
   }
 };
 
-sendMessage("payment.processed", {
-  userId: 134,
-  amount: 1000,
-  message: "Payment processed successfully",
-});
-
-sendMessage("order.processed", {
-  userId: 135,
-  orderId: 567,
-  message: "Order processed successfully",
-});
+announceNewProduct(
+  "Happy to share our new product launch! Please check it out."
+);

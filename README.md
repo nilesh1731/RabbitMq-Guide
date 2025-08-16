@@ -383,6 +383,172 @@ const receivedMessage = async () => {
 receivedMessage();
 
 ```
+## 📢 Fanout Exchange
+
+**Definition:**  
+A **Fanout Exchange** broadcasts messages to **all queues bound to it**, regardless of the routing key.  
+This is useful when you want to deliver the same message to **multiple consumers** simultaneously (e.g., push notifications, SMS, emails).
+
+---
+
+### 🔄 Flow of the Example
+
+1. **Producer (`announceNewProduct`)**
+   - Connects to RabbitMQ.
+   - Declares a **fanout exchange**: `new_product_launch`.
+   - Publishes a product launch message to the exchange.
+   - Message is sent to **all bound queues**.
+
+2. **Push Notification Consumer**
+   - Declares an **anonymous queue** (auto-generated, exclusive).
+   - Binds to `new_product_launch` exchange.
+   - Receives all new product launch messages as **push notifications**.
+
+3. **SMS Notification Consumer**
+   - Declares another **anonymous queue**.
+   - Binds to `new_product_launch` exchange.
+   - Receives the same broadcast message as an **SMS notification**.
+
+---
+
+### 📝 Key Points
+- **No routing key filtering** → every consumer gets the message.  
+- **Great for broadcast events** (e.g., new product launch, live updates).  
+- Each consumer creates its own queue and binds to the same fanout exchange.  
+- Message gets **duplicated** across all queues.
+
+---
+
+### Example Scenario
+
+- Producer: `"Happy to share our new product launch!"`  
+- Push Notification Service → gets the message.  
+- SMS Notification Service → gets the message.  
+- Both consumers process the **same broadcasted event**.
+
+---
+
+![alt text](image-5.png)
+# producer code
+
+```javascript
+import amqp from "amqplib";
+
+export const announceNewProduct = async (product) => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // exchange information
+    const exchangeName = "new_product_launch";
+    const exchangeType = "fanout";
+
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+
+    // publish the message
+    channel.publish(exchangeName, "", Buffer.from(JSON.stringify(product)));
+    console.log("Sent message", product);
+
+    setTimeout(() => {
+      channel.close();
+      connection.close();
+    }, 500);
+  } catch (error) {
+    console.log("Error while announcement", error);
+  }
+};
+
+announceNewProduct(
+  "Happy to share our new product launch! Please check it out."
+);
+```
+### pushNotification code
+```javascript
+import amqp from "amqplib";
+
+const pushNotification = async () => {
+  try {
+    // create the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    // exchange information
+    const exchangeName = "new_product_launch";
+    const exchangeType = "fanout";
+
+    // create the exchange
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+
+    const q = await channel.assertQueue("", { exclusive: true });
+    await channel.bindQueue(q.queue, exchangeName, "");
+
+    // consume the messge
+    await channel.consume("", (msg) => {
+      if (msg) {
+        console.log("Received message from exchange:", msg.content.toString());
+        channel.ack(msg);
+      }
+      {
+        noAck: true;
+      }
+    });
+  } catch (error) {
+    console.log("Error while receiving the push notification message", error);
+  }
+};
+
+pushNotification();
+
+```
+## sms notification
+
+```javascript
+import amqp from "amqplib";
+
+const smsNotification = async () => {
+  try {
+    // create  the connection
+    const connection = await amqp.connect("amqp://localhost:5672");
+    // create the channel
+    const channel = await connection.createChannel();
+
+    //exchange information
+    const exchangeName = "new_product_launch";
+    const exchangeType = "fanout";
+
+    await channel.assertExchange(exchangeName, exchangeType, {
+      durable: false,
+    });
+    const q = await channel.assertQueue("", { exclusive: true });
+    await channel.bindQueue(q.queue, exchangeName, "");
+    channel.consume("", (msg) => {
+      if (msg) {
+        console.log(
+          "Received SMS notification message",
+          msg.content.toString()
+        );
+        // acknowledge the message
+        channel.ack(msg);
+      }
+      {
+        noAck: true;
+      }
+    });
+  } catch (error) {
+    console.log("Error while receiving the SMS notification message", error);
+  }
+};
+
+smsNotification();
+
+```
 ---
 
 ## 🚀 Quick Setup
