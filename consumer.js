@@ -1,35 +1,31 @@
 import amqp from "amqplib";
 
-const consumeMessage = async () => {
-  try {
-    // create the connection
-    const connection = await amqp.connect("amqp://localhost");
-    // create the channel
-    const channel = await connection.createChannel();
-    // create the exchange
-    const exchangeName = "priority_exchange";
-    const queue = "priority_queue";
-    const routingKey = "priority_routing_key";
+async function processOrderUpdates() {
+  // create the connection
+  const connection = await amqp.connect("amqp://localhost");
+  // create the channel
+  const channel = await connection.createChannel();
+  const queue = "delayed_order_updates_queue";
+  await channel.assertQueue(queue, { durable: false });
+  await channel.consume(queue, async (msg) => {
+    if (msg) {
+      console.log("Message received: ", msg.content.toString());
+      const { batchId } = JSON.parse(msg.content.toString());
+      await updateOrderStatus(batchId);
+      channel.ack(msg);
+    }
+  }, {
+    noAck: false
+  });
+}
 
-    await channel.assertExchange(exchangeName, "direct", { durable: false });
+function updateOrderStatus(batchId) {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      console.log(`Order status updated for ${batchId}`);
+      resolve();
+    }, 1000);
+  });
+}
 
-    // create the queue
-    await channel.assertQueue(queue, {
-      durable: false,
-      arguments: { "x-max-priority": 10 },
-    });
-
-    await channel.bindQueue(queue, exchangeName, routingKey);
-
-    await channel.consume(queue, (msg) => {
-      if (msg) {
-        console.log("Message received: ", msg.content.toString());
-        channel.ack(msg);
-      }
-    });
-  } catch (error) {
-    console.log("Error while consuming the message ", error);
-  }
-};
-
-consumeMessage();
+processOrderUpdates();

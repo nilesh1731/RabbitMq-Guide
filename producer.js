@@ -1,61 +1,81 @@
 import amqp from "amqplib";
 
-const sendMessage = async () => {
-  try {
-    // create the connection
-    const connection = await amqp.connect("amqp://localhost");
-    // create the channel
-    const channel = await connection.createChannel();
+async function sendToDelayedQueue(batchId, orders, delay) {
+  // create the connection
+  const connection = await amqp.connect("amqp://localhost");
+  // create the channel
+  const channel = await connection.createChannel();
 
-    // exchane information
-    const exchangeName = "priority_exchange";
-    const queue = "priority_queue";
-    const routingKey = "priority_routing_key";
+  // create the exchange
+  const exchangeName = "delayed_exchange";
+  const exchangeType = "x-delayed-message";
 
-    //create the exchange
-    await channel.assertExchange(exchangeName, "direct", { durable: false });
+  await channel.assertExchange(exchangeName, exchangeType, {
+    arguments: {
+      "x-delayed-type": "direct",
+    },
+  });
 
-    // create the queue
-    await channel.assertQueue(queue, {
-      durable: false,
-      arguments: {
-        "x-max-priority": 10,
-      },
-    });
+  // create the queue
+  const queue = "delayed_order_updates_queue";
+  await channel.assertQueue(queue, {
+    durable: false,
+  });
+  await channel.bindQueue(queue, exchangeName, "");
 
-    // connect the queue with the exchange
-    await channel.bindQueue(queue, exchangeName, routingKey);
+  const message = JSON.stringify({
+    batchId,
+    orders,
+  });
 
-    const data = [
-      {
-        msg: "Hello world : 1",
-        priority: 1,
-      },
-      {
-        msg: "Hello world : 2",
-        priority: 1,
-      },
-      {
-        msg: "Hello world : 3",
-        priority: 2,
-      },
-    ];
+  // publish the channel
+  channel.publish(exchangeName, "", Buffer.from(message), {
+    headers: { "x-delay": delay },
+  });
 
-    data.map((msg) => {
-      channel.publish(exchangeName, routingKey, Buffer.from(msg.msg), {
-        priority: msg.priority,
-      });
-    });
-    console.log("Messages sent successfully");
+  console.log(
+    `Sent batch ${batchId} update task to delayed queue with ${delay}ms delay`
+  );
 
-    // close the connection
-    setTimeout(() => {
-      channel.close();
-      connection.close();
-    }, 500);
-  } catch (error) {
-    console.error("Error while sending message :", error);
-  }
+  await channel.close();
+  await connection.close();
+}
+const processBatchOrders = async () => {
+  const batchId = generateBatchId();
+  const orders = collectOrdersForBatch();
+
+  console.log(
+    `Processing batch ${batchId} with orders: ${JSON.stringify(orders)}`
+  );
+
+  // update the inventory, generate shipping labels
+  await processOrders(orders);
+
+  // Send delayed message to update order status
+  const delay = 10000;
+  sendToDelayedQueue(batchId, orders, delay);
 };
 
-sendMessage();
+async function processOrders(orders) {
+  // Simulate processing each order (update inventory, generate shipping labels, etc.)
+  for (const order of orders) {
+    console.log(
+      `Processing order ${order.orderId}: ${order.item} x${order.quantity}`
+    );
+    // Simulate some async work
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  console.log("All orders processed successfully");
+}
+
+function generateBatchId() {
+  return "batch_" + Date.now();
+}
+
+function collectOrdersForBatch() {
+  return [
+    { orderId: 1, item: "Laptop", quantity: 1 },
+    { orderId: 2, item: "Smartphone", quantity: 2 },
+  ];
+}
+processBatchOrders();

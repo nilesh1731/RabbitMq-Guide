@@ -2,33 +2,32 @@
 
 ## 📌 Introduction
 
-RabbitMQ is an **open-source message broker** that enables different software applications to communicate by sending and receiving messages asynchronously.  
-It acts as a middleman to ensure **reliable, decoupled, and scalable** message delivery.
+RabbitMQ is an **open-source message broker** that enables different software applications to communicate by sending and receiving messages asynchronously. It acts as a middleman to ensure **reliable, decoupled, and scalable** message delivery.
 
 ---
 
-## 📚 RabbitMQ Terminology (Jargon)
+## 📚 RabbitMQ Terminology
 
-| Term         | Description                                                        |
-| ------------ | ------------------------------------------------------------------ |
-| **Producer** | Entity that creates and sends the message.                         |
-| **Queue**    | Stores messages until they are consumed (like a post office).      |
-| **Consumer** | Entity that receives and processes the message.                    |
-| **Exchange** | Routes messages to queues based on rules (routing keys, bindings). |
+| Term         | Description                                                       |
+| ------------ | ----------------------------------------------------------------- |
+| **Producer** | Entity that creates and sends the message                         |
+| **Queue**    | Stores messages until they are consumed (like a post office)      |
+| **Consumer** | Entity that receives and processes the message                    |
+| **Exchange** | Routes messages to queues based on rules (routing keys, bindings) |
 
 💡 **Note:**
 
-- Many producers can send messages to the same queue.
-- Many consumers can receive messages from the same queue.
+- Many producers can send messages to the same queue
+- Many consumers can receive messages from the same queue
 
 ---
 
 ## 🔄 Types of Exchanges
 
-1. **Direct** → Routes messages with a specific routing key to matching queues.
-2. **Topic** → Routes messages based on wildcard patterns in routing keys.
-3. **Fanout** → Broadcasts messages to all queues bound to the exchange.
-4. **Headers** → Routes messages based on header values instead of routing keys.
+1. **Direct** → Routes messages with a specific routing key to matching queues
+2. **Topic** → Routes messages based on wildcard patterns in routing keys
+3. **Fanout** → Broadcasts messages to all queues bound to the exchange
+4. **Headers** → Routes messages based on header values instead of routing keys
 
 ---
 
@@ -232,53 +231,47 @@ receiveMail();
 **Definition:**  
 A **Topic Exchange** routes messages to one or more queues based on _pattern matching_ of the routing key using wildcards:
 
-- `*` → matches exactly one word.
-- `#` → matches zero or more words.
+- `*` → matches exactly one word
+- `#` → matches zero or more words
 
 **Example Use Case:**
-
-- Send notifications to different services (e.g., Payment Service, Order Service) depending on the event type.
-
----
+Send notifications to different services (e.g., Payment Service, Order Service) depending on the event type.
 
 ### 🔄 Flow of the Example
 
 1. **Producer**
 
-   - Connects to RabbitMQ.
-   - Declares a **topic exchange**: `notification_exchange`.
+   - Connects to RabbitMQ
+   - Declares a **topic exchange**: `notification_exchange`
    - Publishes messages with routing keys:
      - `payment.processed`
      - `order.processed`
 
 2. **Order Service Consumer**
 
-   - Declares queue: `order_notification_service`.
+   - Declares queue: `order_notification_service`
    - Binds queue to exchange with routing key pattern: `order.*`
-     - Receives **all messages starting with `order.`**.
+   - Receives **all messages starting with `order.`**
 
 3. **Payment Service Consumer**
 
-   - Declares queue: `payment_notification_service`.
+   - Declares queue: `payment_notification_service`
    - Binds queue to exchange with routing key pattern: `payment.*`
-     - Receives **all messages starting with `payment.`**.
+   - Receives **all messages starting with `payment.`**
 
 4. **Message Routing**
-   - `payment.processed` → Delivered only to **Payment Service**.
-   - `order.processed` → Delivered only to **Order Service**.
-
----
+   - `payment.processed` → Delivered only to **Payment Service**
+   - `order.processed` → Delivered only to **Order Service**
 
 ### 📝 Key Points
 
-- Topic exchange enables **selective message delivery**.
-- Routing keys + wildcards determine **which consumer gets the message**.
-- Useful for **event-driven architectures**.
+- Topic exchange enables **selective message delivery**
+- Routing keys + wildcards determine **which consumer gets the message**
+- Useful for **event-driven architectures**
 
----
+![Topic Exchange Flow](image-4.png)
 
-![alt text](image-4.png)
-Producer code
+### Producer Code
 
 ```javascript
 import amqp from "amqplib";
@@ -326,38 +319,43 @@ sendMessage("order.processed", {
 });
 ```
 
-### OrderService
+### Order Service Consumer
 
 ```javascript
 import amqp from "amqplib";
 
 const receivedMessage = async () => {
   try {
-    // create the connection
+    // Create the connection
     const connection = await amqp.connect("amqp://localhost:5672");
-    // create the channel
+    // Create the channel
     const channel = await connection.createChannel();
-    // create the exchange
+
+    // Create the exchange
     const exchange = "notification_exchange";
     await channel.assertExchange(exchange, "topic", { durable: false });
-    // create the queue
+
+    // Create the queue
     const queue = "order_notification_service";
     await channel.assertQueue(queue, { durable: false });
 
-    // bind the queue to the exchange with the routing key
+    // Bind the queue to the exchange with the routing key
     await channel.bindQueue(queue, exchange, "order.*");
     console.log("Waiting for the message");
 
-    channel.consume(queue, (message) => {
-      if (message) {
-        const order = JSON.parse(message.content.toString());
-        console.log("Received order:", order);
-        channel.ack(message); // acknowledge the message
-      }
+    channel.consume(
+      queue,
+      (message) => {
+        if (message) {
+          const order = JSON.parse(message.content.toString());
+          console.log("Received order:", order);
+          channel.ack(message); // Acknowledge the message
+        }
+      },
       {
-        noAck: false;
+        noAck: false,
       }
-    });
+    );
   } catch (error) {
     console.error("Error while receiving order service notification", error);
   }
@@ -366,40 +364,43 @@ const receivedMessage = async () => {
 receivedMessage();
 ```
 
-### Payment Servie
+### Payment Service Consumer
 
 ```javascript
 import amqp from "amqplib";
 
 const receivedMessage = async () => {
   try {
-    // create the connection
+    // Create the connection
     const connection = await amqp.connect("amqp://localhost:5672");
-    // create the channel
+    // Create the channel
     const channel = await connection.createChannel();
 
-    // create the exchange
+    // Create the exchange
     const exchange = "notification_exchange";
     await channel.assertExchange(exchange, "topic", { durable: false });
 
-    // create the queue
+    // Create the queue
     const queue = "payment_notification_service";
     await channel.assertQueue(queue, { durable: false });
 
-    // bind the queue to the exchange with the routing key
+    // Bind the queue to the exchange with the routing key
     await channel.bindQueue(queue, exchange, "payment.*");
 
-    // consume the message
-    await channel.consume(queue, (msg) => {
-      if (msg) {
-        const payment = JSON.parse(msg.content.toString());
-        console.log("Received payment:", payment);
-        channel.ack(msg);
-      }
+    // Consume the message
+    await channel.consume(
+      queue,
+      (msg) => {
+        if (msg) {
+          const payment = JSON.parse(msg.content.toString());
+          console.log("Received payment:", payment);
+          channel.ack(msg);
+        }
+      },
       {
-        noAck: true;
+        noAck: false,
       }
-    });
+    );
   } catch (error) {
     console.log("Error while receiving the payment message", error);
   }
@@ -411,54 +412,45 @@ receivedMessage();
 ## 📢 Fanout Exchange
 
 **Definition:**  
-A **Fanout Exchange** broadcasts messages to **all queues bound to it**, regardless of the routing key.  
-This is useful when you want to deliver the same message to **multiple consumers** simultaneously (e.g., push notifications, SMS, emails).
-
----
+A **Fanout Exchange** broadcasts messages to **all queues bound to it**, regardless of the routing key. This is useful when you want to deliver the same message to **multiple consumers** simultaneously (e.g., push notifications, SMS, emails).
 
 ### 🔄 Flow of the Example
 
 1. **Producer (`announceNewProduct`)**
 
-   - Connects to RabbitMQ.
-   - Declares a **fanout exchange**: `new_product_launch`.
-   - Publishes a product launch message to the exchange.
-   - Message is sent to **all bound queues**.
+   - Connects to RabbitMQ
+   - Declares a **fanout exchange**: `new_product_launch`
+   - Publishes a product launch message to the exchange
+   - Message is sent to **all bound queues**
 
 2. **Push Notification Consumer**
 
-   - Declares an **anonymous queue** (auto-generated, exclusive).
-   - Binds to `new_product_launch` exchange.
-   - Receives all new product launch messages as **push notifications**.
+   - Declares an **anonymous queue** (auto-generated, exclusive)
+   - Binds to `new_product_launch` exchange
+   - Receives all new product launch messages as **push notifications**
 
 3. **SMS Notification Consumer**
-   - Declares another **anonymous queue**.
-   - Binds to `new_product_launch` exchange.
-   - Receives the same broadcast message as an **SMS notification**.
-
----
+   - Declares another **anonymous queue**
+   - Binds to `new_product_launch` exchange
+   - Receives the same broadcast message as an **SMS notification**
 
 ### 📝 Key Points
 
-- **No routing key filtering** → every consumer gets the message.
-- **Great for broadcast events** (e.g., new product launch, live updates).
-- Each consumer creates its own queue and binds to the same fanout exchange.
-- Message gets **duplicated** across all queues.
-
----
+- **No routing key filtering** → every consumer gets the message
+- **Great for broadcast events** (e.g., new product launch, live updates)
+- Each consumer creates its own queue and binds to the same fanout exchange
+- Message gets **duplicated** across all queues
 
 ### Example Scenario
 
 - Producer: `"Happy to share our new product launch!"`
-- Push Notification Service → gets the message.
-- SMS Notification Service → gets the message.
-- Both consumers process the **same broadcasted event**.
+- Push Notification Service → gets the message
+- SMS Notification Service → gets the message
+- Both consumers process the **same broadcasted event**
 
----
+![Fanout Exchange Flow](image-5.png)
 
-![alt text](image-5.png)
-
-# producer code
+### Producer Code
 
 ```javascript
 import amqp from "amqplib";
@@ -496,23 +488,23 @@ announceNewProduct(
 );
 ```
 
-### pushNotification code
+### Push Notification Consumer
 
 ```javascript
 import amqp from "amqplib";
 
 const pushNotification = async () => {
   try {
-    // create the connection
+    // Create the connection
     const connection = await amqp.connect("amqp://localhost:5672");
-    // create the channel
+    // Create the channel
     const channel = await connection.createChannel();
 
-    // exchange information
+    // Exchange information
     const exchangeName = "new_product_launch";
     const exchangeType = "fanout";
 
-    // create the exchange
+    // Create the exchange
     await channel.assertExchange(exchangeName, exchangeType, {
       durable: false,
     });
@@ -520,16 +512,22 @@ const pushNotification = async () => {
     const q = await channel.assertQueue("", { exclusive: true });
     await channel.bindQueue(q.queue, exchangeName, "");
 
-    // consume the messge
-    await channel.consume("", (msg) => {
-      if (msg) {
-        console.log("Received message from exchange:", msg.content.toString());
-        channel.ack(msg);
-      }
+    // Consume the message
+    await channel.consume(
+      q.queue,
+      (msg) => {
+        if (msg) {
+          console.log(
+            "Received message from exchange:",
+            msg.content.toString()
+          );
+          channel.ack(msg);
+        }
+      },
       {
-        noAck: true;
+        noAck: false,
       }
-    });
+    );
   } catch (error) {
     console.log("Error while receiving the push notification message", error);
   }
@@ -538,19 +536,19 @@ const pushNotification = async () => {
 pushNotification();
 ```
 
-## sms notification
+### SMS Notification Consumer
 
 ```javascript
 import amqp from "amqplib";
 
 const smsNotification = async () => {
   try {
-    // create  the connection
+    // Create the connection
     const connection = await amqp.connect("amqp://localhost:5672");
-    // create the channel
+    // Create the channel
     const channel = await connection.createChannel();
 
-    //exchange information
+    // Exchange information
     const exchangeName = "new_product_launch";
     const exchangeType = "fanout";
 
@@ -559,19 +557,23 @@ const smsNotification = async () => {
     });
     const q = await channel.assertQueue("", { exclusive: true });
     await channel.bindQueue(q.queue, exchangeName, "");
-    channel.consume("", (msg) => {
-      if (msg) {
-        console.log(
-          "Received SMS notification message",
-          msg.content.toString()
-        );
-        // acknowledge the message
-        channel.ack(msg);
-      }
+
+    channel.consume(
+      q.queue,
+      (msg) => {
+        if (msg) {
+          console.log(
+            "Received SMS notification message",
+            msg.content.toString()
+          );
+          // Acknowledge the message
+          channel.ack(msg);
+        }
+      },
       {
-        noAck: true;
+        noAck: false,
       }
-    });
+    );
   } catch (error) {
     console.log("Error while receiving the SMS notification message", error);
   }
@@ -583,60 +585,57 @@ smsNotification();
 ## 📰 Headers Exchange
 
 **Definition:**  
-A **Headers Exchange** routes messages based on **message headers** instead of routing keys.  
-- Headers are key–value pairs attached to the message.  
-- Matching can be configured with:
-  - `"x-match": "all"` → message must match **all headers**.
-  - `"x-match": "any"` → message must match **at least one header**.
+A **Headers Exchange** routes messages based on **message headers** instead of routing keys.
 
----
+- Headers are key–value pairs attached to the message
+- Matching can be configured with:
+  - `"x-match": "all"` → message must match **all headers**
+  - `"x-match": "any"` → message must match **at least one header**
 
 ### 🔄 Flow of the Example
 
 1. **Producer (`sendNotification`)**
-   - Connects to RabbitMQ.
-   - Declares a **headers exchange**: `header_exchange`.
+
+   - Connects to RabbitMQ
+   - Declares a **headers exchange**: `header_exchange`
    - Publishes notifications with different headers:
-     - `notification_type: new_video`, `content-type: video`.
-     - `notification_type: live_stream`, `content-type: gaming`.
-     - `notification-type: comment`, `content-type: text` (x-match any).
-     - `notification_type: like`, `content-type: text`.
+     - `notification_type: new_video`, `content-type: video`
+     - `notification_type: live_stream`, `content-type: gaming`
+     - `notification-type: comment`, `content-type: text` (x-match any)
+     - `notification_type: like`, `content-type: text`
 
 2. **New Video Notification Consumer**
-   - Declares a queue.
-   - Binds with headers: `{ "x-match": "all", notification_type: "new_video", content-type: "video" }`.
-   - Receives only **new video notifications**.
+
+   - Declares a queue
+   - Binds with headers: `{ "x-match": "all", notification_type: "new_video", content-type: "video" }`
+   - Receives only **new video notifications**
 
 3. **Live Stream Notification Consumer**
-   - Declares a queue.
-   - Binds with headers: `{ "x-match": "all", notification_type: "live_stream", content-type: "gaming" }`.
-   - Receives only **live stream notifications**.
+
+   - Declares a queue
+   - Binds with headers: `{ "x-match": "all", notification_type: "live_stream", content-type: "gaming" }`
+   - Receives only **live stream notifications**
 
 4. **Comment/Like Notification Consumer**
-   - Declares a queue.
-   - Binds with headers: `{ "x-match": "any", notification-type: "comment", content-type: "text" }`.
-   - Receives messages that match **either** comment OR text.
-
----
+   - Declares a queue
+   - Binds with headers: `{ "x-match": "any", notification-type: "comment", content-type: "text" }`
+   - Receives messages that match **either** comment OR text
 
 ### 📝 Key Points
-- Headers exchange ignores **routing keys**, it only looks at **headers metadata**.  
-- `"x-match"` lets you control **strict vs loose matching**.  
-- Best used when you want **flexible filtering** beyond string routing keys.  
 
----
+- Headers exchange ignores **routing keys**, it only looks at **headers metadata**
+- `"x-match"` lets you control **strict vs loose matching**
+- Best used when you want **flexible filtering** beyond string routing keys
 
 ### Example Scenario
 
-- Producer: `"New video uploaded successfully"` → Delivered only to **New Video Consumer**.  
-- Producer: `"Live stream started successfully"` → Delivered only to **Live Stream Consumer**.  
-- Producer: `"New comment added successfully"` → Delivered to **CommentLike Consumer** (because it matches on `comment` or `text`).  
+- Producer: `"New video uploaded successfully"` → Delivered only to **New Video Consumer**
+- Producer: `"Live stream started successfully"` → Delivered only to **Live Stream Consumer**
+- Producer: `"New comment added successfully"` → Delivered to **CommentLike Consumer** (because it matches on `comment` or `text`)
 
----
+![Headers Exchange Flow](image-6.png)
 
-![alt text](image-6.png)
-
-## Prducer code
+### Producer Code
 
 ```javascript
 import amqp from "amqplib";
@@ -849,6 +848,7 @@ const consumeCommentLikeNotification = async () => {
 
 consumeCommentLikeNotification();
 ```
+
 Perfect 👌 Let’s make **README-style notes** for your **Priority Queue** example, consistent with the earlier exchange explanations.
 
 Here’s a polished version:
@@ -858,8 +858,9 @@ Here’s a polished version:
 # 🥇 Priority Queue in RabbitMQ
 
 ### 📌 What is a Priority Queue?
-- A **Priority Queue** allows messages to be delivered **based on priority levels** rather than just FIFO order.  
-- Messages with higher priority values are consumed **first**, regardless of when they were sent.  
+
+- A **Priority Queue** allows messages to be delivered **based on priority levels** rather than just FIFO order.
+- Messages with higher priority values are consumed **first**, regardless of when they were sent.
 - Useful when some tasks are **more critical** than others (e.g., urgent notifications vs. regular updates).
 
 ---
@@ -867,10 +868,13 @@ Here’s a polished version:
 ## 🔄 Flow of the Example
 
 ### 1️⃣ Producer (`sendMessage.js`)
+
 - Creates a **direct exchange**: `priority_exchange`.
 - Declares a **queue**: `priority_queue` with argument:
   ```json
   { "x-max-priority": 10 }
+  ```
+
 ````
 
 → allows priority levels from **0 to 10**.
@@ -917,7 +921,7 @@ Message received: Hello world : 2   // priority 1
 * Processing **time-sensitive jobs** like fraud detection, before batch jobs.
 
 ---
- ## producer code 
+ ## producer code
 
  ```javascript
 import amqp from "amqplib";
@@ -984,7 +988,7 @@ sendMessage();
 
  ```
 
- ## consumer code 
+ ## consumer code
 
  ```javascript
  import amqp from "amqplib";
@@ -1025,53 +1029,173 @@ consumeMessage();
 
 ```
 
----
+# Delayed Queue Implementation Notes
 
-## 🚀 Quick Setup
+## Overview
+This implementation demonstrates a delayed queue pattern using RabbitMQ's "x-delayed-message" exchange to handle order processing with delayed status updates.
 
+## Key Components
+
+### 1. Delayed Exchange Setup
+- Uses RabbitMQ's plugin `rabbitmq_delayed_message_exchange`
+- Exchange type: `x-delayed-message`
+- Configured with `x-delayed-type: direct` to behave like a direct exchange after delay
+
+### 2. Producer Workflow
+1. **Batch Processing**:
+   - Generates a batch ID
+   - Collects sample orders (Laptop and Smartphone in this example)
+   - Processes orders (simulates inventory update and shipping label generation)
+
+2. **Delayed Message Sending**:
+   - Creates connection and channel
+   - Declares delayed exchange with proper arguments
+   - Binds queue to exchange
+   - Publishes message with `x-delay` header (10,000ms in this case)
+   - Message contains batch ID and orders data
+
+### 3. Consumer Workflow
+1. **Message Consumption**:
+   - Creates connection and channel
+   - Asserts the same queue as producer
+   - Consumes messages with manual acknowledgments
+   - Processes message by updating order status (simulated)
+
+## Technical Details
+
+### Producer Code Highlights
+- Uses `amqplib` for RabbitMQ connectivity
+- Message structure:
+  ```json
+  {
+    "batchId": "batch_[timestamp]",
+    "orders": [array of order objects]
+  }
+  ```
+- Delay is set via message headers: `{ "x-delay": delay }`
+
+### Consumer Code Highlights
+- Uses manual acknowledgments (`noAck: false`)
+- Processes message by:
+  1. Parsing JSON content
+  2. Extracting batch ID
+  3. Simulating status update (1 second delay)
+  4. Acknowledging message
+
+## Use Case
+This pattern is useful for:
+- Delayed order status updates (e.g., mark as shipped after processing)
+- Scheduled notifications
+- Any workflow requiring deferred processing
+
+## Best Practices Observed
+1. **Resource Management**:
+   - Producer closes channel and connection after sending
+   - Consumer maintains persistent connection for listening
+
+2. **Message Handling**:
+   - Proper message acknowledgment
+   - JSON serialization for structured data
+
+3. **Error Handling**:
+   - (Note: Actual error handling would be needed in production code)
+
+## Potential Improvements
+1. Add error handling for connection/channel operations
+2. Implement message retry logic for failed processing
+3. Add logging for production monitoring
+4. Make queue durable for persistence
+5. Add configuration for connection parameters
+
+## Diagram Explanation
+The diagram (referenced as image-7.png) likely shows:
+1. Producer sending messages to delayed exchange
+2. Exchange holding messages until delay period expires
+3. Messages being routed to queue after delay
+4. Consumer processing messages from queue
+
+This implementation provides a robust pattern for delayed message processing in distributed systems.
 ---
 
 ## 🚀 Quick Setup with Docker
 
-1. **Install Docker**  
-   [Download & Install Docker](https://docs.docker.com/get-docker/)
+### Prerequisites
+- [Docker](https://docs.docker.com/get-docker/) installed on your machine
+- Node.js and npm installed
 
-2. **Pull RabbitMQ (with Management Plugin)**
+### Steps
 
+1. **Clone this repository**
    ```bash
-   docker pull rabbitmq:management
-
+   git clone https://github.com/nilesh1731/RabbitMq-Guide.git
+   cd RabbitMq-Guide
    ```
 
-3. **Run RabbitMQ Container**
-
+2. **Start RabbitMQ with Docker Compose**
    ```bash
-   docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:management
+   docker-compose up -d
    ```
+   This will start RabbitMQ with the delayed message exchange plugin enabled.
 
-   - **5672** → Port for RabbitMQ messaging.
-   - **15672** → Port for RabbitMQ Management UI.
-   - Access Management UI at: [http://localhost:15672](http://localhost:15672)
-     (Default username: `guest`, password: `guest`)
-
-4. **Install Dependencies**
-
+3. **Install Node.js dependencies**
    ```bash
    npm install amqplib
    ```
 
-5. **Run Producer**
+4. **Access RabbitMQ Management UI**
+   - URL: [http://localhost:15672](http://localhost:15672)
+   - Username: `guest`
+   - Password: `guest`
 
+5. **Run the examples**
    ```bash
+   # Terminal 1 - Run consumer (waits for messages)
+   node consumer.js
+
+   # Terminal 2 - Run producer (sends messages)
    node producer.js
    ```
 
-6. **Run Consumer**
+### Port Configuration
+- **5672** → RabbitMQ messaging port
+- **15672** → RabbitMQ Management UI port
+- **15692** → Prometheus metrics port (optional)
 
-   ```bash
-   node consumer.js
-   ```
+---
 
-```
+## 🎯 What You've Learned
 
-```
+- **Message Broker Basics**: Understanding producers, consumers, queues, and exchanges
+- **Exchange Types**: Direct, Topic, Fanout, and Headers exchanges with real examples
+- **Advanced Features**: Priority queues and delayed message processing
+- **Docker Integration**: Running RabbitMQ with plugins using Docker
+- **Best Practices**: Proper message acknowledgment, error handling, and resource management
+
+---
+
+## 📝 Contributing
+
+Feel free to contribute to this guide by:
+- Adding more examples
+- Improving documentation
+- Fixing bugs or issues
+- Suggesting new features
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+---
+
+## 🙏 Acknowledgments
+
+- [RabbitMQ Official Documentation](https://www.rabbitmq.com/docs)
+- [amqplib Node.js Client](https://github.com/amqp-node/amqplib)
+- Community examples and best practices
+
+---
+
+**Happy Messaging! 🐰📨**
+````
