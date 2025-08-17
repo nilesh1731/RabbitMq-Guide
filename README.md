@@ -849,6 +849,60 @@ const consumeCommentLikeNotification = async () => {
 consumeCommentLikeNotification();
 ```
 
+## 🥇 Priority Queue in RabbitMQ
+
+**Definition:**  
+A **Priority Queue** allows messages to be delivered **based on priority levels** rather than just FIFO order. Messages with higher priority values are consumed **first**, regardless of when they were sent.
+
+**Example Use Case:**  
+Handle urgent tasks before regular ones (e.g., priority alerts, premium user requests, time-critical operations).
+
+### 🔄 Flow of the Example
+
+1. **Producer (`sendMessage.js`)**
+
+   - Creates a **direct exchange**: `priority_exchange`
+   - Declares a **queue**: `priority_queue` with argument:
+     ```json
+     { "x-max-priority": 10 }
+     ```
+     → allows priority levels from **0 to 10**
+   - Binds the queue to the exchange with `priority_routing_key`
+   - Publishes 3 messages with different priorities:
+     - `"Hello world : 1"` → priority 1
+     - `"Hello world : 2"` → priority 1
+     - `"Hello world : 3"` → priority 2
+
+2. **Consumer (`consumeMessage.js`)**
+   - Connects to RabbitMQ
+   - Declares the same exchange and queue with `x-max-priority`
+   - Consumes messages from the queue
+   - Output order will respect **priority**, e.g.:
+     ```
+     Message received: Hello world : 3   // priority 2 (highest)
+     Message received: Hello world : 1   // priority 1
+     Message received: Hello world : 2   // priority 1
+     ```
+
+### 📝 Key Points
+
+- **`x-max-priority`** must be set on the queue to enable priorities
+- Higher number = higher priority
+- If two messages have the same priority → FIFO order is maintained
+- Too high `x-max-priority` may consume extra memory → set wisely based on use case
+
+### 💡 Example Use Cases
+
+- Handling **urgent alerts** before regular logs
+- Serving **premium users' tasks** before free users'
+- Processing **time-sensitive jobs** like fraud detection, before batch jobs
+
+### Producer Code
+
+```javascript
+
+```
+
 Perfect 👌 Let’s make **README-style notes** for your **Priority Queue** example, consistent with the earlier exchange explanations.
 
 Here’s a polished version:
@@ -918,204 +972,185 @@ Message received: Hello world : 2   // priority 1
 
 * Handling **urgent alerts** before regular logs.
 * Serving **premium users' tasks** before free users'.
-* Processing **time-sensitive jobs** like fraud detection, before batch jobs.
+- Processing **time-sensitive jobs** like fraud detection, before batch jobs
 
----
- ## producer code
+## ⏰ Delayed Queue (Message Scheduling)
 
- ```javascript
-import amqp from "amqplib";
+**Definition:**
+A **Delayed Queue** allows messages to be delivered after a specified delay period. This enables **scheduled message processing** and **deferred task execution**.
 
-const sendMessage = async () => {
-  try {
-    // create the connection
-    const connection = await amqp.connect("amqp://localhost");
-    // create the channel
-    const channel = await connection.createChannel();
+**Example Use Case:**
+Order processing workflows, reminder notifications, scheduled reports, or any task that needs to be executed later.
 
-    // exchane information
-    const exchangeName = "priority_exchange";
-    const queue = "priority_queue";
-    const routingKey = "priority_routing_key";
+### 🔄 Flow of the Example
 
-    //create the exchange
-    await channel.assertExchange(exchangeName, "direct", { durable: false });
+1. **Producer (`processBatchOrders`)**
+   - Processes a batch of orders immediately (inventory update, shipping labels)
+   - Sends a delayed message to update order status later
+   - Uses `x-delayed-message` exchange type with `x-delay` header (10 seconds)
 
-    // create the queue
-    await channel.assertQueue(queue, {
-      durable: false,
-      arguments: {
-        "x-max-priority": 10,
-      },
-    });
+2. **Consumer (`updateOrderStatus`)**
+   - Waits for delayed messages
+   - Processes order status updates after the delay period
+   - Simulates updating order status in database
 
-    // connect the queue with the exchange
-    await channel.bindQueue(queue, exchangeName, routingKey);
+### 📝 Key Components
 
-    const data = [
-      {
-        msg: "Hello world : 1",
-        priority: 1,
-      },
-      {
-        msg: "Hello world : 2",
-        priority: 1,
-      },
-      {
-        msg: "Hello world : 3",
-        priority: 2,
-      },
-    ];
+#### Delayed Exchange Setup
+- Uses RabbitMQ plugin: `rabbitmq_delayed_message_exchange`
+- Exchange type: `x-delayed-message`
+- Configured with `x-delayed-type: direct`
 
-    data.map((msg) => {
-      channel.publish(exchangeName, routingKey, Buffer.from(msg.msg), {
-        priority: msg.priority,
-      });
-    });
-    console.log("Messages sent successfully");
-
-    // close the connection
-    setTimeout(() => {
-      channel.close();
-      connection.close();
-    }, 500);
-  } catch (error) {
-    console.error("Error while sending message :", error);
-  }
-};
-
-sendMessage();
-
- ```
-
- ## consumer code
-
- ```javascript
- import amqp from "amqplib";
-
-const consumeMessage = async () => {
-  try {
-    // create the connection
-    const connection = await amqp.connect("amqp://localhost");
-    // create the channel
-    const channel = await connection.createChannel();
-    // create the exchange
-    const exchangeName = "priority_exchange";
-    const queue = "priority_queue";
-    const routingKey = "priority_routing_key";
-
-    await channel.assertExchange(exchangeName, "direct", { durable: false });
-
-    // create the queue
-    await channel.assertQueue(queue, {
-      durable: false,
-      arguments: { "x-max-priority": 10 },
-    });
-
-    await channel.bindQueue(queue, exchangeName, routingKey);
-
-    await channel.consume(queue, (msg) => {
-      if (msg) {
-        console.log("Message received: ", msg.content.toString());
-        channel.ack(msg);
-      }
-    });
-  } catch (error) {
-    console.log("Error while consuming the message ", error);
-  }
-};
-
-consumeMessage();
-
+#### Message Structure
+```json
+{
+  "batchId": "batch_[timestamp]",
+  "orders": [
+    {
+      "orderId": 1,
+      "item": "Laptop",
+      "quantity": 1
+    }
+  ]
+}
 ```
 
-# Delayed Queue Implementation Notes
+### 💡 Example Use Cases
 
-## Overview
-This implementation demonstrates a delayed queue pattern using RabbitMQ's "x-delayed-message" exchange to handle order processing with delayed status updates.
+- **Order Processing**: Mark orders as "shipped" after processing delay
+- **Reminder Systems**: Send follow-up emails after specific intervals
+- **Scheduled Reports**: Generate reports at specific times
+- **Rate Limiting**: Delay API calls to respect rate limits
 
-## Key Components
+### Producer Code
 
-### 1. Delayed Exchange Setup
-- Uses RabbitMQ's plugin `rabbitmq_delayed_message_exchange`
-- Exchange type: `x-delayed-message`
-- Configured with `x-delayed-type: direct` to behave like a direct exchange after delay
+```javascript
+import amqp from "amqplib";
 
-### 2. Producer Workflow
-1. **Batch Processing**:
-   - Generates a batch ID
-   - Collects sample orders (Laptop and Smartphone in this example)
-   - Processes orders (simulates inventory update and shipping label generation)
+async function sendToDelayedQueue(batchId, orders, delay) {
+  // Create the connection
+  const connection = await amqp.connect("amqp://localhost");
+  // Create the channel
+  const channel = await connection.createChannel();
 
-2. **Delayed Message Sending**:
-   - Creates connection and channel
-   - Declares delayed exchange with proper arguments
-   - Binds queue to exchange
-   - Publishes message with `x-delay` header (10,000ms in this case)
-   - Message contains batch ID and orders data
+  // Create the exchange
+  const exchangeName = "delayed_exchange";
+  const exchangeType = "x-delayed-message";
 
-### 3. Consumer Workflow
-1. **Message Consumption**:
-   - Creates connection and channel
-   - Asserts the same queue as producer
-   - Consumes messages with manual acknowledgments
-   - Processes message by updating order status (simulated)
+  await channel.assertExchange(exchangeName, exchangeType, {
+    arguments: {
+      "x-delayed-type": "direct",
+    },
+  });
 
-## Technical Details
+  // Create the queue
+  const queue = "delayed_order_updates_queue";
+  await channel.assertQueue(queue, {
+    durable: false,
+  });
+  await channel.bindQueue(queue, exchangeName, "");
 
-### Producer Code Highlights
-- Uses `amqplib` for RabbitMQ connectivity
-- Message structure:
-  ```json
-  {
-    "batchId": "batch_[timestamp]",
-    "orders": [array of order objects]
+  const message = JSON.stringify({
+    batchId,
+    orders,
+  });
+
+  // Publish the message with delay header
+  channel.publish(exchangeName, "", Buffer.from(message), {
+    headers: { "x-delay": delay },
+  });
+
+  console.log(
+    `Sent batch ${batchId} update task to delayed queue with ${delay}ms delay`
+  );
+
+  await channel.close();
+  await connection.close();
+}
+
+const processBatchOrders = async () => {
+  const batchId = generateBatchId();
+  const orders = collectOrdersForBatch();
+
+  console.log(
+    `Processing batch ${batchId} with orders: ${JSON.stringify(orders)}`
+  );
+
+  // Update the inventory, generate shipping labels
+  await processOrders(orders);
+
+  // Send delayed message to update order status
+  const delay = 10000; // 10 seconds
+  sendToDelayedQueue(batchId, orders, delay);
+};
+
+async function processOrders(orders) {
+  // Simulate processing each order (update inventory, generate shipping labels, etc.)
+  for (const order of orders) {
+    console.log(`Processing order ${order.orderId}: ${order.item} x${order.quantity}`);
+    // Simulate some async work
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
-  ```
-- Delay is set via message headers: `{ "x-delay": delay }`
+  console.log('All orders processed successfully');
+}
 
-### Consumer Code Highlights
-- Uses manual acknowledgments (`noAck: false`)
-- Processes message by:
-  1. Parsing JSON content
-  2. Extracting batch ID
-  3. Simulating status update (1 second delay)
-  4. Acknowledging message
+function generateBatchId() {
+  return "batch_" + Date.now();
+}
 
-## Use Case
-This pattern is useful for:
-- Delayed order status updates (e.g., mark as shipped after processing)
-- Scheduled notifications
-- Any workflow requiring deferred processing
+function collectOrdersForBatch() {
+  return [
+    { orderId: 1, item: "Laptop", quantity: 1 },
+    { orderId: 2, item: "Smartphone", quantity: 2 },
+  ];
+}
 
-## Best Practices Observed
-1. **Resource Management**:
-   - Producer closes channel and connection after sending
-   - Consumer maintains persistent connection for listening
+processBatchOrders();
+```
 
-2. **Message Handling**:
-   - Proper message acknowledgment
-   - JSON serialization for structured data
+### Consumer Code
 
-3. **Error Handling**:
-   - (Note: Actual error handling would be needed in production code)
+```javascript
+import amqp from "amqplib";
 
-## Potential Improvements
-1. Add error handling for connection/channel operations
-2. Implement message retry logic for failed processing
-3. Add logging for production monitoring
-4. Make queue durable for persistence
-5. Add configuration for connection parameters
+async function processOrderUpdates() {
+  // Create the connection
+  const connection = await amqp.connect("amqp://localhost");
+  // Create the channel
+  const channel = await connection.createChannel();
+  const queue = "delayed_order_updates_queue";
+  await channel.assertQueue(queue, { durable: false });
 
-## Diagram Explanation
-The diagram (referenced as image-7.png) likely shows:
-1. Producer sending messages to delayed exchange
-2. Exchange holding messages until delay period expires
-3. Messages being routed to queue after delay
-4. Consumer processing messages from queue
+  await channel.consume(queue, async (msg) => {
+    if (msg) {
+      console.log("Message received:", msg.content.toString());
+      const { batchId } = JSON.parse(msg.content.toString());
+      await updateOrderStatus(batchId);
+      channel.ack(msg);
+    }
+  }, {
+    noAck: false
+  });
+}
 
-This implementation provides a robust pattern for delayed message processing in distributed systems.
----
+function updateOrderStatus(batchId) {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      console.log(`Order status updated for ${batchId}`);
+      resolve();
+    }, 1000);
+  });
+}
+
+processOrderUpdates();
+```
+
+### 📝 Key Points
+
+- **Plugin Required**: Must install `rabbitmq_delayed_message_exchange` plugin
+- **Exchange Type**: Use `x-delayed-message` with `x-delayed-type` argument
+- **Delay Header**: Set delay using `x-delay` header in milliseconds
+- **Message Persistence**: Consider making queues durable for production use
 
 ## 🚀 Quick Setup with Docker
 
