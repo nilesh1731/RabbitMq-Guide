@@ -897,82 +897,164 @@ Handle urgent tasks before regular ones (e.g., priority alerts, premium user req
 - Serving **premium users' tasks** before free users'
 - Processing **time-sensitive jobs** like fraud detection, before batch jobs
 
+## 🐌 Lazy Loading Queue
+
+**Definition:**  
+A **Lazy Loading Queue** moves messages to disk as quickly as possible and only loads them into RAM when consumers are ready to process them. This is ideal for **handling large volumes of messages** without consuming excessive memory.
+
+**Example Use Case:**  
+Large batch processing jobs, data ingestion pipelines, backup processing, or any scenario with millions of messages that don't need immediate processing.
+
+### 🔄 Flow of the Example
+
+1. **Producer (`sendLargeDataset`)**
+
+   - Sends thousands of messages to a lazy queue
+   - Messages are immediately stored to disk rather than kept in memory
+   - Allows for massive message volumes without memory issues
+
+2. **Consumer (`processLargeDataset`)**
+   - Messages are loaded from disk into RAM only when consumed
+   - Processes messages one by one or in batches
+   - Memory usage remains low even with millions of queued messages
+
+### 📝 Key Components
+
+- **Queue Declaration**: Uses `x-queue-mode: lazy` argument
+- **Disk Storage**: Messages stored on disk instead of RAM
+- **On-Demand Loading**: Messages loaded into memory only when needed
+- **Memory Efficiency**: Dramatically reduces memory usage for large queues
+
+### 💡 Example Use Cases
+
+- **Batch Processing**: Handle millions of records without memory overflow
+- **Data Ingestion**: Queue large datasets for processing
+- **File Processing**: Queue file processing tasks
+- **Backup Operations**: Queue backup jobs without memory concerns
+
 ### Producer Code
 
 ```javascript
+import amqp from "amqplib";
 
+const sendLargeDataset = async () => {
+  try {
+    // Create the connection
+    const connection = await amqp.connect("amqp://localhost");
+    // Create the channel
+    const channel = await connection.createChannel();
+
+    // Exchange information
+    const exchangeName = "lazy_exchange";
+    const queue = "lazy_queue";
+    const routingKey = "lazy_routing_key";
+
+    // Create the exchange
+    await channel.assertExchange(exchangeName, "direct", { durable: true });
+
+    // Create the lazy queue
+    await channel.assertQueue(queue, {
+      durable: true,
+      arguments: {
+        "x-queue-mode": "lazy",
+      },
+    });
+
+    // Bind the queue with the exchange
+    await channel.bindQueue(queue, exchangeName, routingKey);
+
+    // Send 10,000 messages (simulate large dataset)
+    console.log("Starting to send large dataset...");
+    for (let i = 1; i <= 10000; i++) {
+      const message = {
+        id: i,
+        data: `Large data payload ${i}`,
+        timestamp: new Date().toISOString(),
+        processed: false,
+      };
+
+      channel.publish(
+        exchangeName,
+        routingKey,
+        Buffer.from(JSON.stringify(message)),
+        { persistent: true } // Make messages persistent
+      );
+
+      if (i % 1000 === 0) {
+        console.log(`Sent ${i} messages`);
+      }
+    }
+
+    console.log("All messages sent to lazy queue");
+
+    // Close the connection
+    setTimeout(() => {
+      channel.close();
+      connection.close();
+    }, 1000);
+  } catch (error) {
+    console.error("Error while sending messages:", error);
+  }
+};
+
+sendLargeDataset();
 ```
 
-Perfect 👌 Let’s make **README-style notes** for your **Priority Queue** example, consistent with the earlier exchange explanations.
+### Consumer Code
 
-Here’s a polished version:
+```javascript
+import amqp from "amqplib";
 
----
+const processLargeDataset = async () => {
+  try {
+    // Create the connection
+    const connection = await amqp.connect("amqp://localhost");
+    // Create the channel
+    const channel = await connection.createChannel();
 
-# 🥇 Priority Queue in RabbitMQ
+    // Create the exchange and queue
+    const exchangeName = "lazy_exchange";
+    const queue = "lazy_queue";
 
-### 📌 What is a Priority Queue?
+    await channel.assertExchange(exchangeName, "direct", { durable: true });
 
-- A **Priority Queue** allows messages to be delivered **based on priority levels** rather than just FIFO order.
-- Messages with higher priority values are consumed **first**, regardless of when they were sent.
-- Useful when some tasks are **more critical** than others (e.g., urgent notifications vs. regular updates).
+    // Assert the lazy queue
+    await channel.assertQueue(queue, {
+      durable: true,
+      arguments: { "x-queue-mode": "lazy" },
+    });
 
----
+    // Set prefetch to control how many messages to load at once
+    await channel.prefetch(10);
 
-## 🔄 Flow of the Example
+    console.log("Waiting for messages from lazy queue...");
 
-### 1️⃣ Producer (`sendMessage.js`)
+    await channel.consume(queue, (msg) => {
+      if (msg) {
+        const data = JSON.parse(msg.content.toString());
+        console.log(`Processing message ${data.id}: ${data.data}`);
 
-- Creates a **direct exchange**: `priority_exchange`.
-- Declares a **queue**: `priority_queue` with argument:
-  ```json
-  { "x-max-priority": 10 }
-  ```
+        // Simulate processing time
+        setTimeout(() => {
+          channel.ack(msg);
+        }, 100);
+      }
+    });
+  } catch (error) {
+    console.log("Error while consuming messages:", error);
+  }
+};
 
-````
-
-→ allows priority levels from **0 to 10**.
-
-* Binds the queue to the exchange with `priority_routing_key`.
-* Publishes 3 messages with different priorities:
-
-  * `"Hello world : 1"` → priority 1
-  * `"Hello world : 2"` → priority 1
-  * `"Hello world : 3"` → priority 2
-
-✅ Messages are still sent in order, but RabbitMQ **delivers higher priority messages first**.
-
----
-
-### 2️⃣ Consumer (`consumeMessage.js`)
-
-* Connects to RabbitMQ.
-* Declares the same exchange and queue with `x-max-priority`.
-* Consumes messages from the queue.
-* Output order will respect **priority**, e.g.:
-
-```
-Message received: Hello world : 3   // priority 2
-Message received: Hello world : 1   // priority 1
-Message received: Hello world : 2   // priority 1
+processLargeDataset();
 ```
 
----
+### 📝 Key Points
 
-## 📝 Key Points
-
-* **`x-max-priority`** must be set on the queue to enable priorities.
-* Higher number = higher priority.
-* If two messages have the same priority → FIFO order is maintained.
-* Too high `x-max-priority` may consume extra memory → set wisely based on use case.
-
----
-
-## 💡 Example Use Cases
-
-* Handling **urgent alerts** before regular logs.
-* Serving **premium users' tasks** before free users'.
-- Processing **time-sensitive jobs** like fraud detection, before batch jobs
+- **`x-queue-mode: "lazy"`** must be set when declaring the queue
+- **Disk Storage**: Messages are stored on disk, not in memory
+- **Performance Trade-off**: Slightly slower message delivery but much lower memory usage
+- **Durability**: Usually combined with durable queues and persistent messages
+- **Prefetch Control**: Use `channel.prefetch()` to control memory usage during consumption
 
 ## ⏰ Delayed Queue (Message Scheduling)
 
@@ -985,6 +1067,7 @@ Order processing workflows, reminder notifications, scheduled reports, or any ta
 ### 🔄 Flow of the Example
 
 1. **Producer (`processBatchOrders`)**
+
    - Processes a batch of orders immediately (inventory update, shipping labels)
    - Sends a delayed message to update order status later
    - Uses `x-delayed-message` exchange type with `x-delay` header (10 seconds)
@@ -997,11 +1080,13 @@ Order processing workflows, reminder notifications, scheduled reports, or any ta
 ### 📝 Key Components
 
 #### Delayed Exchange Setup
+
 - Uses RabbitMQ plugin: `rabbitmq_delayed_message_exchange`
 - Exchange type: `x-delayed-message`
 - Configured with `x-delayed-type: direct`
 
 #### Message Structure
+
 ```json
 {
   "batchId": "batch_[timestamp]",
@@ -1087,11 +1172,13 @@ const processBatchOrders = async () => {
 async function processOrders(orders) {
   // Simulate processing each order (update inventory, generate shipping labels, etc.)
   for (const order of orders) {
-    console.log(`Processing order ${order.orderId}: ${order.item} x${order.quantity}`);
+    console.log(
+      `Processing order ${order.orderId}: ${order.item} x${order.quantity}`
+    );
     // Simulate some async work
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  console.log('All orders processed successfully');
+  console.log("All orders processed successfully");
 }
 
 function generateBatchId() {
@@ -1121,16 +1208,20 @@ async function processOrderUpdates() {
   const queue = "delayed_order_updates_queue";
   await channel.assertQueue(queue, { durable: false });
 
-  await channel.consume(queue, async (msg) => {
-    if (msg) {
-      console.log("Message received:", msg.content.toString());
-      const { batchId } = JSON.parse(msg.content.toString());
-      await updateOrderStatus(batchId);
-      channel.ack(msg);
+  await channel.consume(
+    queue,
+    async (msg) => {
+      if (msg) {
+        console.log("Message received:", msg.content.toString());
+        const { batchId } = JSON.parse(msg.content.toString());
+        await updateOrderStatus(batchId);
+        channel.ack(msg);
+      }
+    },
+    {
+      noAck: false,
     }
-  }, {
-    noAck: false
-  });
+  );
 }
 
 function updateOrderStatus(batchId) {
@@ -1155,34 +1246,41 @@ processOrderUpdates();
 ## 🚀 Quick Setup with Docker
 
 ### Prerequisites
+
 - [Docker](https://docs.docker.com/get-docker/) installed on your machine
 - Node.js and npm installed
 
 ### Steps
 
 1. **Clone this repository**
+
    ```bash
    git clone https://github.com/nilesh1731/RabbitMq-Guide.git
    cd RabbitMq-Guide
    ```
 
 2. **Start RabbitMQ with Docker Compose**
+
    ```bash
    docker-compose up -d
    ```
+
    This will start RabbitMQ with the delayed message exchange plugin enabled.
 
 3. **Install Node.js dependencies**
+
    ```bash
    npm install amqplib
    ```
 
 4. **Access RabbitMQ Management UI**
+
    - URL: [http://localhost:15672](http://localhost:15672)
    - Username: `guest`
    - Password: `guest`
 
 5. **Run the examples**
+
    ```bash
    # Terminal 1 - Run consumer (waits for messages)
    node consumer.js
@@ -1192,6 +1290,7 @@ processOrderUpdates();
    ```
 
 ### Port Configuration
+
 - **5672** → RabbitMQ messaging port
 - **15672** → RabbitMQ Management UI port
 - **15692** → Prometheus metrics port (optional)
@@ -1211,6 +1310,7 @@ processOrderUpdates();
 ## 📝 Contributing
 
 Feel free to contribute to this guide by:
+
 - Adding more examples
 - Improving documentation
 - Fixing bugs or issues
@@ -1233,4 +1333,3 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 **Happy Messaging! 🐰📨**
-````
